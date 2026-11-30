@@ -14,11 +14,11 @@ It was at-home-tools' `alertstate` package until shared packages got repositorie
 ## Using it
 
 ```text
-require github.com/romaine-life/alertstate v0.1.0
+require forgejo.romaine.life/romaine-life/alertstate v0.1.0
 ```
 
 ```go
-import "github.com/romaine-life/alertstate"
+import "forgejo.romaine.life/romaine-life/alertstate"
 ```
 
 ## Testing
