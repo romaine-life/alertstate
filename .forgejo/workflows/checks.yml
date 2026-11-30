@@ -1,0 +1,36 @@
+name: Checks
+
+# The check the suites don't run here; the go and release suites run the rest
+# (pipeline-templates fleet.json). Go's race detector over the alerts history collector
+# needs cgo, so it runs on Linux. It came with the package from at-home-tools (AHT-258).
+
+on:
+  pull_request:
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check-race:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      CGO_ENABLED: '1'
+      # Our modules come from Forgejo, public, through git (pipeline-templates PIPT-73).
+      GOPRIVATE: forgejo.romaine.life/*,github.com/romaine-life/*
+      GONOSUMDB: forgejo.romaine.life/*,github.com/romaine-life/*
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: romaine-life/pipeline-templates
+          ref: ${{ vars.CI_SUITES_REF || 'main' }}
+          path: _ci
+          persist-credentials: false
+      - uses: ./_ci/actions/suite
+      - uses: ./_ci/actions/home-cache
+      - uses: ./_ci/actions/setup-go
+      - run: go test -race -p 4 ./...
