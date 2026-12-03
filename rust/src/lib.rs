@@ -1,11 +1,20 @@
-//! alertstate in Rust: the Go package's behaviour arrives here a part at a time, each part
-//! compared with the Go before it lands (ATT-91, ATT-52). The Go package beside it stays until
-//! its last Go user has converted.
+//! alertstate in Rust: current alert conditions, kept apart from notification history, in
+//! the `at.alerts/v1` format, as the Go package keeps them. This part is the model: the
+//! messages and their checks ([`decode`]), the listener's [`State`] and how messages fold
+//! into it ([`State::apply_batch`], [`State::reconcile`]), the house's catalog
+//! ([`house_catalog`], [`parse_catalog`]) and the listener's object names. The publisher and
+//! the state files come next, each part compared with the Go before it lands (ATT-91,
+//! ATT-52); the Go package beside it stays until its last Go user has converted.
+
+mod model;
 
 #[cfg(test)]
-mod tests {
-    /// The crate builds and its tests run, so the repository's Rust checks have a crate
-    /// to check before the first part lands.
-    #[test]
-    fn the_crate_builds() {}
-}
+mod compare;
+#[cfg(test)]
+mod tests;
+
+pub use model::{
+    Catalog, Error, Incident, Issue, KEEP_DAYS, MAX_HISTORY, MAX_MESSAGE, Message, SCHEMA, Source,
+    SourceSpec, State, decode, house_catalog, house_sources, id, listener_lock, listener_stop,
+    new_state, parse_catalog, rank, text,
+};
