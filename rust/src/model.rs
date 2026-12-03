@@ -163,7 +163,7 @@ pub fn rank(s: &str) -> i32 {
 }
 
 impl Issue {
-    fn clean(mut self) -> Issue {
+    pub(crate) fn clean(mut self) -> Issue {
         self.key = text(&self.key);
         self.title = text(&self.title);
         self.detail = text(&self.detail);
