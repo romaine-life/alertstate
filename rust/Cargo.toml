@@ -2,7 +2,21 @@
 name = "alertstate"
 version = "0.1.0"
 edition = "2024"
-description = "The Rust crate for alertstate, beside the Go package, which it takes over a part at a time (ATT-52)"
+description = "Current alert conditions in the at.alerts/v1 format, as the Go package keeps them (ATT-52)"
 license = "MIT"
 repository = "https://forgejo.romaine.life/romaine-life/alertstate"
 publish = false
+
+[dependencies]
+# Messages and state read and written as Go's encoding/json does.
+gojson = { git = "https://forgejo.romaine.life/romaine-life/gojson", tag = "v0.1.0" }
+# Go's %q in an error, and strings.Fields in Text.
+gostrings = { git = "https://forgejo.romaine.life/romaine-life/gostrings", tag = "v0.1.0" }
+# The times a state is reconciled and trimmed at, as Go's time.Time.
+gotime = { git = "https://forgejo.romaine.life/romaine-life/gotime", tag = "v0.1.1" }
+serde = { version = "1.0.229", features = ["derive"] }
+sha2 = "0.10.9"
+
+[dev-dependencies]
+# The comparison with Go reads the cases Go wrote (compare.rs).
+serde_json = "1.0.154"
