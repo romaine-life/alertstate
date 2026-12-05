@@ -1,5 +1,9 @@
 # alertstate
 
+> A library of [ordos](https://forgejo.romaine.life/ordos/ordos): ordos is its first consumer,
+> and what ordos needs decides a change here. Repositories outside ordos use it too, from
+> `forgejo.romaine.life/ordos/alertstate`; what they need comes second.
+
 Current alert conditions, kept apart from notification history, in the `at.alerts/v1` format: the
 catalog of conditions, `Publish` (which persists current state before sending the latest complete
 snapshot, then closed occurrences), and the state files the alerts listener keeps, read and replaced
@@ -14,11 +18,11 @@ It was at-home-tools' `alertstate` package until shared packages got repositorie
 ## Using it
 
 ```text
-require forgejo.romaine.life/romaine-life/alertstate v0.1.0
+require forgejo.romaine.life/ordos/alertstate v0.1.0
 ```
 
 ```go
-import "forgejo.romaine.life/romaine-life/alertstate"
+import "forgejo.romaine.life/ordos/alertstate"
 ```
 
 ### Rust
@@ -30,16 +34,16 @@ with the Go before it landed
 Go user has converted.
 
 - The model: `Issue`, `Incident`, `Message`, `SourceSpec`, `Catalog`, `Source`, `State` (read
-  and written through [gojson](https://forgejo.romaine.life/romaine-life/gojson) as Go does),
+  and written through [gojson](https://forgejo.romaine.life/ordos/gojson) as Go does),
   `decode`, `new_state`, `State::apply_batch`, `State::reconcile`, `text`, `rank`, `id`,
   `house_sources`, `house_catalog`, `parse_catalog`, `listener_lock`, `listener_stop`. Times
-  are [gotime](https://forgejo.romaine.life/romaine-life/gotime)'s.
+  are [gotime](https://forgejo.romaine.life/ordos/gotime)'s.
 - The producer's side: `Publisher` and `Publisher::publish`, with `Published` the file it
-  keeps. It sends with [netclient](https://forgejo.romaine.life/romaine-life/netclient)
+  keeps. It sends with [netclient](https://forgejo.romaine.life/ordos/netclient)
   (`client: None` is netclient's shared client), and its `Cancel` (re-exported here) is the
   Go's context; `now: None` is the system's clock.
 - The state files: `read`, `save`, `atomic`, `read_catalog`, through
-  [goos](https://forgejo.romaine.life/romaine-life/goos)'s `Root`, so a viewer holding
+  [goos](https://forgejo.romaine.life/ordos/goos)'s `Root`, so a viewer holding
   `current.json` open never stops its replacement, and every file error is worded as Go's.
 - The listener's stop event: `stop_requested` (a `Cancel` that ends when the event is set) and
   `request_stop`, the same named event as the Go's, so either language stops the other's
@@ -49,7 +53,7 @@ The publisher takes goos's lock on `<file>.lock`, the one the Go takes, so a Go 
 publisher of one source wait for each other.
 
 ```toml
-alertstate = { git = "https://forgejo.romaine.life/romaine-life/alertstate", tag = "<the latest release tag>" }
+alertstate = { git = "https://forgejo.romaine.life/ordos/alertstate", tag = "<the latest release tag>" }
 ```
 
 ## Testing
