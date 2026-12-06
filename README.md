@@ -61,37 +61,16 @@ alertstate = { git = "https://forgejo.romaine.life/ordos/alertstate", tag = "<th
 `go test ./...`; the storage tests are Windows-only. `cargo test` carries every Go test over,
 and adds one for the stop event.
 
-The comparison with Go runs only when `CMP_DIR` names a scratch folder: `go test -run
-'^TestCompare' .` writes generated inputs and Go's answers there, and `cargo test compare --
---nocapture` checks the crate against them, printing the counts and every difference. On
-2026-12-03 (Go 1.26.4, Windows):
+Where the crate differs from the Go:
 
-- The model: 8,925 cases (601 sequences of 1,615 `ApplyBatch` and 781 `Reconcile` steps, each
-  compared by its answer and the whole state after it, one of them past `MaxHistory`; 4,004
-  messages through `Decode`, broken and oversized ones among them; 500 house catalogs; 13
-  catalog files; 2,000 texts; the listener's names); every answer Go's.
-- The publisher: 890 cases of 2,196 `Publish` calls, each against a raw server answering with
-  the bytes the case scripts (21 kinds of answer: failures, redirects, cut-off bodies, a 1xx,
-  garbage), each compared by its error, the file it left and every request it sent. Among them
-  the Go test's outage and restart, 23 broken or odd files, six tokens, no folder, the lock or
-  the file a folder, invalid conditions, a snapshot and a resolved one too large, pending
-  past one run's 10 and past `MaxHistory`, a clock going back, a cancelled call. Every answer
-  Go's but four kinds, all netclient's, not this crate's: a URL with no scheme is worded as
-  the url crate words it (58 calls), a connection closed after a 1xx answer as `EOF` (68), a
-  malformed status line as hyper words it (1), and a token byte that isn't UTF-8 is sent as
-  U+FFFD (1), since netclient takes a header value as text.
-- The state files: 1,518 `Read` cases (1,500 states the model made, half of them broken one
-  way each; texts; a missing file, folder and parent; past `MaxHistory`) and 11
-  `ReadCatalog` cases; every answer Go's. Where several saved sources (or incidents) are
-  invalid, the Go names whichever its map gives first, which varies from run to run; the
-  crate names the first by key, so the cases break at most one of each.
-- The stop event: a Go listener (Go's `TestStopPeer`, run as a child) stopped by the crate's
-  `request_stop`, the crate's listener stopped by Go's `RequestStop`, and each answering
-  false with no listener.
-
-Not compared: where the Go's `RequestStop` answers `true` together with the error of a failed
-set, the crate answers the error alone. Nothing here was run against the real ntfy or the
-real alerts listener; the scripted server and the stand-in files stand for them.
+- Where the Go's `RequestStop` answers `true` together with the error of a failed set, the
+  crate answers the error alone.
+- Where several saved sources (or incidents) are invalid, the Go names whichever its map gives
+  first, which varies from run to run; the crate names the first by key.
+- netclient's wording, not this crate's: a URL with no scheme is worded as the url crate words
+  it, a connection closed after a 1xx answer as `EOF`, a malformed status line as hyper words
+  it, and a token byte that isn't UTF-8 is sent as U+FFFD, since netclient takes a header
+  value as text.
 
 ## Shipping
 
