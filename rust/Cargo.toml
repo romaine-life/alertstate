@@ -1,6 +1,6 @@
 [package]
 name = "alertstate"
-version = "0.1.0"
+version = "0.1.7"
 edition = "2024"
 description = "Current alert conditions in the at.alerts/v1 format, as the Go package keeps them (ATT-52)"
 license = "MIT"
@@ -9,20 +9,20 @@ publish = false
 
 [dependencies]
 # Messages and state read and written as Go's encoding/json does.
-gojson = { git = "https://forgejo.romaine.life/ordos/gojson", tag = "v0.1.0" }
+gojson = { git = "https://forgejo.romaine.life/ordos/gojson" }
 # Go's file calls: the publisher's lock, CreateTemp, os.Root's sharing and rename, MkdirAll,
 # ReadFile, and their errors in Go's words.
-goos = { git = "https://forgejo.romaine.life/ordos/goos", tag = "v0.1.8" }
+goos = { git = "https://forgejo.romaine.life/ordos/goos" }
 # Go's path/filepath: the folder a state file is replaced in, and its name there. The tag
 # goos takes, so the build holds one copy.
-gopath = { git = "https://forgejo.romaine.life/ordos/gopath", tag = "v0.1.4" }
+gopath = { git = "https://forgejo.romaine.life/ordos/gopath" }
 # Go's %q in an error, strings.Fields in Text, strings.TrimSpace on the token.
-gostrings = { git = "https://forgejo.romaine.life/ordos/gostrings", tag = "v0.1.4" }
+gostrings = { git = "https://forgejo.romaine.life/ordos/gostrings" }
 # The times a state is reconciled and trimmed at, as Go's time.Time.
-gotime = { git = "https://forgejo.romaine.life/ordos/gotime", tag = "v0.1.5" }
+gotime = { git = "https://forgejo.romaine.life/ordos/gotime" }
 # The publisher sends with it, as the Go's sends with the Go netclient; its Cancel is the
 # Go's context.
-netclient = { git = "https://forgejo.romaine.life/ordos/netclient", tag = "v0.1.8" }
+netclient = { git = "https://forgejo.romaine.life/ordos/netclient" }
 serde = { version = "1.0.229", features = ["derive"] }
 sha2 = "0.10.9"
 
