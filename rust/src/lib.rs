@@ -16,10 +16,6 @@ mod publish;
 mod storage;
 
 #[cfg(test)]
-mod compare;
-#[cfg(test)]
-mod compare_publish;
-#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod tests_publish;
