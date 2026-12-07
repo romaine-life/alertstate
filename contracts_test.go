@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"forgejo.romaine.life/ordos/netclient"
+	"forgejo.romaine.life/ix/netclient"
 )
 
 func snapshot(rev int64, issues ...Issue) Message {

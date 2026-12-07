@@ -20,7 +20,7 @@ import (
 	"testing"
 	"time"
 
-	"forgejo.romaine.life/ordos/netclient"
+	"forgejo.romaine.life/ix/netclient"
 )
 
 // The publisher, the state files and the stop event side by side with the Rust crate

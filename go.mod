@@ -1,7 +1,7 @@
-module forgejo.romaine.life/ordos/alertstate
+module forgejo.romaine.life/ix/alertstate
 
 go 1.26.1
 
 require golang.org/x/sys v0.49.0
 
-require forgejo.romaine.life/ordos/netclient v0.1.8
+require forgejo.romaine.life/ix/netclient v0.1.12

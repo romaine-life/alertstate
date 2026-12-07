@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"forgejo.romaine.life/ordos/netclient"
+	"forgejo.romaine.life/ix/netclient"
 )
 
 type Doer interface {
