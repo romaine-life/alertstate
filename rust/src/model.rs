@@ -154,7 +154,7 @@ pub fn text(s: &str) -> String {
         .chars()
         .map(|c| if c.is_control() { ' ' } else { c })
         .collect();
-    gostrings::strings::fields(&mapped).join(" ")
+    mapped.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// Go's `Rank`: critical above everything else.
@@ -230,10 +230,7 @@ pub fn decode(b: &[u8]) -> Result<Message, Error> {
             }
         }
         kind => {
-            return fail(format!(
-                "unknown alert state kind {}",
-                gostrings::strconv::quote(kind)
-            ));
+            return fail(format!("unknown alert state kind {kind:?}",));
         }
     }
     Ok(m)

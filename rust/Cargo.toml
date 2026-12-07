@@ -16,8 +16,6 @@ goos = { git = "https://forgejo.romaine.life/ix/goos" }
 # Go's path/filepath: the folder a state file is replaced in, and its name there. The tag
 # goos takes, so the build holds one copy.
 gopath = { git = "https://forgejo.romaine.life/ix/gopath" }
-# Go's %q in an error, strings.Fields in Text, strings.TrimSpace on the token.
-gostrings = { git = "https://forgejo.romaine.life/ix/gostrings" }
 # The times a state is reconciled and trimmed at, as Go's time.Time.
 gotime = { git = "https://forgejo.romaine.life/ix/gotime" }
 # The publisher sends with it, as the Go's sends with the Go netclient; its Cancel is the

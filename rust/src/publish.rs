@@ -149,7 +149,7 @@ impl Publisher {
         decode(&wire)?;
         save(&self.file, &state)?;
         let token = goos::read_file(&self.token_file)?;
-        let token = gostrings::strings::trim_space_bytes(&token);
+        let token = token.trim_ascii();
         if token.is_empty() {
             return Err(Error("alert-state credential is missing".into()));
         }
