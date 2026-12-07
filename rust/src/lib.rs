@@ -1,5 +1,5 @@
-//! alertstate in Rust: current alert conditions, kept apart from notification history, in
-//! the `at.alerts/v1` format, as the Go package keeps them. The model: the messages and
+//! alertstate: current alert conditions, kept apart from notification history, in the
+//! `at.alerts/v1` format. The model: the messages and
 //! their checks ([`decode`]), the listener's [`State`] and how messages fold into it
 //! ([`State::apply_batch`], [`State::reconcile`]), the house's catalog ([`house_catalog`],
 //! [`parse_catalog`]) and the listener's object names. The producer's side:
@@ -7,8 +7,7 @@
 //! complete snapshot, then the occurrences that closed. The state files ([`read`], [`save`],
 //! [`atomic`], [`read_catalog`]), replaced so a viewer holding one open never stops the
 //! listener, and the listener's stop event ([`stop_requested`], [`request_stop`]). Each
-//! part is compared with the Go before it lands (ATT-91, ATT-52); the Go package beside it
-//! stays until its last Go user has converted.
+//! part was compared with the Go package it replaced before it landed (ATT-91, ATT-52).
 
 mod listener;
 mod model;

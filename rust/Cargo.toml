@@ -2,7 +2,7 @@
 name = "alertstate"
 version = "0.1.7"
 edition = "2024"
-description = "Current alert conditions in the at.alerts/v1 format, as the Go package keeps them (ATT-52)"
+description = "Current alert conditions in the at.alerts/v1 format"
 license = "MIT"
 repository = "https://forgejo.romaine.life/ix/alertstate"
 publish = false
