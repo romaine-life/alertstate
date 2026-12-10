@@ -3,6 +3,8 @@
 ix/base
 # Messages, the state, the catalog and the publisher's file read and written as JSON.
 ix/decl
+# Go's runes, strconv.Quote and its encoder's escapes, as Go's alertstate writes them.
+ix/gotext
 # The publisher's sends, and the cancel the listener's stop event ends.
 ix/netclient
 # The state files, the publisher's lock, a temporary file's name, the clock, and the stop

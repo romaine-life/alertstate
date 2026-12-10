@@ -3,6 +3,7 @@
 #define ALERTSTATE_INTERNAL_H
 
 #include "alertstate.h"
+#include "gotext.h"
 
 // A str as printf's "%.*s" takes it.
 #define ALERTSTATE_S(s) (int)(s).len, (s).ptr
@@ -54,11 +55,6 @@ void alertstate_incident_copy(const struct alertstate_incident *from, struct ale
 // Go's Issue.clean: its text cleaned as alertstate_text cleans it, and a missing severity
 // "warning".
 void alertstate_issue_clean(struct alertstate_issue *i);
-
-// JSON text as Go's encoder writes its strings: <, >, & and U+2028 and U+2029 escaped (decl's
-// writer escapes only what serde_json does). They only stand inside strings, so the whole text is
-// gone over. Appended to out.
-void alertstate_go_json(str in, struct buf *out);
 
 // v, of the type given, as Go's json.Marshal writes it, appended to out.
 void alertstate_marshal(const struct decl_type *type, const void *v, struct buf *out);

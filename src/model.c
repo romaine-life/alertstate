@@ -119,71 +119,6 @@ void alertstate_incident_copy(const struct alertstate_incident *from, struct ale
 
 // ---- Runes and Go's text
 
-// UTF-8's next rune of s at *at, moving *at past it: a byte that doesn't start a valid encoding is
-// U+FFFD and one byte, as Go's range over a string reads it.
-static uint32_t next_rune(str s, size_t *at) {
-    size_t i = *at;
-    unsigned char b0 = (unsigned char)s.ptr[i];
-    if (b0 < 0x80) {
-        *at = i + 1;
-        return b0;
-    }
-    size_t n;
-    uint32_t r, least;
-    if (b0 >= 0xC2 && b0 <= 0xDF) {
-        n = 2;
-        r = b0 & 0x1Fu;
-        least = 0x80;
-    } else if (b0 >= 0xE0 && b0 <= 0xEF) {
-        n = 3;
-        r = b0 & 0x0Fu;
-        least = 0x800;
-    } else if (b0 >= 0xF0 && b0 <= 0xF4) {
-        n = 4;
-        r = b0 & 0x07u;
-        least = 0x10000;
-    } else {
-        *at = i + 1;
-        return 0xFFFD;
-    }
-    if (i + n > s.len) {
-        *at = i + 1;
-        return 0xFFFD;
-    }
-    for (size_t k = 1; k < n; k++) {
-        unsigned char b = (unsigned char)s.ptr[i + k];
-        if ((b & 0xC0) != 0x80) {
-            *at = i + 1;
-            return 0xFFFD;
-        }
-        r = (r << 6) | (b & 0x3Fu);
-    }
-    if (r < least || r > 0x10FFFF || (r >= 0xD800 && r <= 0xDFFF)) {
-        *at = i + 1;
-        return 0xFFFD;
-    }
-    *at = i + n;
-    return r;
-}
-
-static void put_rune(struct buf *out, uint32_t r) {
-    if (r < 0x80) {
-        buf_put_byte(out, (char)r);
-    } else if (r < 0x800) {
-        buf_put_byte(out, (char)(0xC0 | (r >> 6)));
-        buf_put_byte(out, (char)(0x80 | (r & 0x3F)));
-    } else if (r < 0x10000) {
-        buf_put_byte(out, (char)(0xE0 | (r >> 12)));
-        buf_put_byte(out, (char)(0x80 | ((r >> 6) & 0x3F)));
-        buf_put_byte(out, (char)(0x80 | (r & 0x3F)));
-    } else {
-        buf_put_byte(out, (char)(0xF0 | (r >> 18)));
-        buf_put_byte(out, (char)(0x80 | ((r >> 12) & 0x3F)));
-        buf_put_byte(out, (char)(0x80 | ((r >> 6) & 0x3F)));
-        buf_put_byte(out, (char)(0x80 | (r & 0x3F)));
-    }
-}
-
 // Unicode's control characters (Cc), as Rust's char::is_control.
 static bool is_control(uint32_t r) {
     return r < 0x20 || (r >= 0x7F && r <= 0x9F);
@@ -216,7 +151,7 @@ void alertstate_text(str s, struct buf *out) {
     bool gap = false, any = false;
     size_t at = 0;
     while (at < s.len) {
-        uint32_t r = next_rune(s, &at);
+        uint32_t r = gotext_next_rune(s, &at);
         if (is_control(r) || is_space(r)) {
             gap = any;
             continue;
@@ -225,7 +160,7 @@ void alertstate_text(str s, struct buf *out) {
             buf_put_byte(out, ' ');
             gap = false;
         }
-        put_rune(out, r);
+        gotext_put_rune(out, r);
         any = true;
     }
 }
@@ -235,7 +170,7 @@ str alertstate_trim_space(str s) {
     bool any = false;
     while (at < s.len) {
         size_t start = at;
-        if (!is_space(next_rune(s, &at))) {
+        if (!is_space(gotext_next_rune(s, &at))) {
             from = any ? from : start;
             end = at;
             any = true;
@@ -244,91 +179,16 @@ str alertstate_trim_space(str s) {
     return str_slice(s, from, end - from);
 }
 
-void alertstate_go_json(str in, struct buf *out) {
-    for (size_t i = 0; i < in.len; i++) {
-        unsigned char b = (unsigned char)in.ptr[i];
-        if (b == '<' || b == '>' || b == '&') {
-            buf_format(out, "\\u00%02x", b);
-        } else if (b == 0xE2 && i + 2 < in.len && (unsigned char)in.ptr[i + 1] == 0x80 &&
-                   ((unsigned char)in.ptr[i + 2] == 0xA8 || (unsigned char)in.ptr[i + 2] == 0xA9)) {
-            buf_put(out, (unsigned char)in.ptr[i + 2] == 0xA8 ? STR("\\u2028") : STR("\\u2029"));
-            i += 2;
-        } else {
-            buf_put_byte(out, (char)b);
-        }
-    }
-}
-
 void alertstate_marshal(const struct decl_type *type, const void *v, struct buf *out) {
     struct buf serde;
     buf_init(&serde, alloc_heap());
     decl_json_write(type, v, decl_json_compact, &serde);
-    alertstate_go_json(buf_str(&serde), out);
+    gotext_json_escape(buf_str(&serde), out);
     buf_drop(&serde);
 }
 
 void alertstate_message_json(const struct alertstate_message *m, struct buf *out) {
     alertstate_marshal(&alertstate_message_decl, m, out);
-}
-
-// Whether Go's strconv.IsPrint holds for a rune past ASCII: letters, marks, numbers, punctuation
-// and symbols. Unicode's spaces, format characters, private use and the noncharacters aren't; a
-// code point Unicode hasn't assigned is taken as printable (Go's tables know which those are).
-static bool printable(uint32_t r) {
-    if (r <= 0xA0 || r == 0xAD || r == 0x1680 || r == 0x061C || r == 0x06DD || r == 0x070F || r == 0x180E ||
-        r == 0xFEFF) {
-        return false;
-    }
-    if ((r >= 0x0600 && r <= 0x0605) || (r >= 0x2000 && r <= 0x200F) || (r >= 0x2028 && r <= 0x202F) ||
-        (r >= 0x205F && r <= 0x206F) || r == 0x3000 || (r >= 0xD800 && r <= 0xF8FF) ||
-        (r >= 0xFDD0 && r <= 0xFDEF) || (r >= 0xFFF9 && r <= 0xFFFB) || (r & 0xFFFE) == 0xFFFE ||
-        r >= 0xF0000 || (r >= 0xE0000 && r <= 0xE007F)) {
-        return false;
-    }
-    return true;
-}
-
-// Go's strconv.Quote of s, appended to out.
-static void go_quote(str s, struct buf *out) {
-    buf_put_byte(out, '"');
-    size_t at = 0;
-    while (at < s.len) {
-        size_t from = at;
-        uint32_t r = next_rune(s, &at);
-        if (r == 0xFFFD && at == from + 1 && (unsigned char)s.ptr[from] >= 0x80) {
-            buf_format(out, "\\x%02x", (unsigned char)s.ptr[from]);
-            continue;
-        }
-        if (r == '"' || r == '\\') {
-            buf_put_byte(out, '\\');
-            buf_put_byte(out, (char)r);
-        } else if (r >= 0x20 && r < 0x7F) {
-            buf_put_byte(out, (char)r);
-        } else if (r >= 0x80 && printable(r)) {
-            put_rune(out, r);
-        } else if (r == '\a') {
-            buf_put(out, STR("\\a"));
-        } else if (r == '\b') {
-            buf_put(out, STR("\\b"));
-        } else if (r == '\f') {
-            buf_put(out, STR("\\f"));
-        } else if (r == '\n') {
-            buf_put(out, STR("\\n"));
-        } else if (r == '\r') {
-            buf_put(out, STR("\\r"));
-        } else if (r == '\t') {
-            buf_put(out, STR("\\t"));
-        } else if (r == '\v') {
-            buf_put(out, STR("\\v"));
-        } else if (r < ' ' || r == 0x7F) {
-            buf_format(out, "\\x%02x", (unsigned)r);
-        } else if (r < 0x10000) {
-            buf_format(out, "\\u%04x", (unsigned)r);
-        } else {
-            buf_format(out, "\\U%08x", (unsigned)r);
-        }
-    }
-    buf_put_byte(out, '"');
 }
 
 // ---- IDs
@@ -466,7 +326,7 @@ enum status alertstate_decode(str b, struct alertstate_message *m, struct error 
     } else {
         struct buf quoted;
         buf_init(&quoted, alloc_heap());
-        go_quote(kind, &quoted);
+        gotext_quote(kind, &quoted);
         decl_drop(&alertstate_message_decl, m);
         *m = (struct alertstate_message){};
         error_set(err, "unknown alert state kind %.*s", ALERTSTATE_S(buf_str(&quoted)));

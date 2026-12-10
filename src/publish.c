@@ -170,7 +170,7 @@ STATUS static enum status post(const struct sender *to, const struct alertstate_
     decl_json_key(&w, STR("topic"));
     decl_json_string(&w, STR("alert-state"));
     decl_json_object_end(&w);
-    alertstate_go_json(buf_str(&serde), &body);
+    gotext_json_escape(buf_str(&serde), &body);
     buf_drop(&message);
     buf_drop(&serde);
     struct netclient_header headers[] = {
