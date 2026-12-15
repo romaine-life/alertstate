@@ -5,7 +5,7 @@
 // catalog's checks and the IDs.
 #include "alertstate.h"
 
-#include <ammon_test.h>
+#include <test_harness.h>
 #include <inttypes.h>
 #include <stdio.h>
 #include <string.h>

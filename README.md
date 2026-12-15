@@ -31,7 +31,7 @@ import "forgejo.romaine.life/ix/alertstate"
 [ORD-229](https://openproject.home.romaine.life/wp/ORD-229)). It replaced the Rust crate, which is in
 this repository's history up to the port; the Go package stays beside it until its last Go user
 has converted ([ORD-122](https://openproject.home.romaine.life/wp/ORD-122)). A world component builds it in
-through Ammon, beside ix/base, ix/decl, ix/netclient and ix/platform:
+through anvil/builder, beside ix/base, ix/decl, ix/netclient and ix/platform:
 
 ```c
 #include "alertstate.h"
@@ -75,7 +75,7 @@ stop event is the Go's named event, so either language stops the other's listene
 `go test ./...` for the Go package (the storage tests are Windows-only), and for the C:
 
 ```sh
-ammon . --name ix/alertstate --with ix/base=<checkout> --with ix/decl=<checkout>     --with ix/netclient=<checkout> --with ix/platform=<checkout> --with ix/logline=<checkout>     --with ix/pcre2-world=<checkout> --outside <ix/ix checkout>/release/outside.pin
+bootstrap test ix/alertstate=<this checkout>   # in an ix/ix checkout (ix.md §8.1)
 ```
 
 `test/alertstate_test.c` carries the Rust's tests, and adds the checks the Rust left to its

@@ -84,7 +84,7 @@ static void wait_for_stop(void *arg) {
     netclient_cancel_cancel(w->cancel);
 }
 
-#ifdef AMMON_TEST
+#ifdef TEST_BUILD
 // The test build's leak list counts each waiter, which the program keeps: at exit each is ended,
 // its event set (it is the program's own), and given back.
 static void end_waiters(void) {
@@ -137,7 +137,7 @@ enum status alertstate_stop_requested(str socket, struct netclient_cancel **out,
         ALLOC_DROP(alloc_heap(), w, 1);
         return status_failed;
     }
-#ifdef AMMON_TEST
+#ifdef TEST_BUILD
     static bool registered;
     if (!registered) {
         registered = true;
