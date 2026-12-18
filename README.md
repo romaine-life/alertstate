@@ -31,7 +31,7 @@ import "forgejo.romaine.life/ix/alertstate"
 [ORD-229](https://openproject.home.romaine.life/wp/ORD-229)). It replaced the Rust crate, which is in
 this repository's history up to the port; the Go package stays beside it until its last Go user
 has converted ([ORD-122](https://openproject.home.romaine.life/wp/ORD-122)). A world component builds it in
-through anvil/builder, beside ix/base, ix/decl, ix/netclient and ix/platform:
+through ix/builder, beside ix/base, ix/decl, ix/netclient and ix/platform:
 
 ```c
 #include "alertstate.h"
