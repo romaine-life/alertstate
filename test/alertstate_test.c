@@ -30,6 +30,16 @@ static int64_t now_ms(void) {
     return platform_unix_ns() / 1'000'000;
 }
 
+// The port of a stand-in's "127.0.0.1:<port>".
+static uint16_t addr_port(const char *addr) {
+    str a = str_from(addr);
+    uint32_t port = 0;
+    for (size_t i = str_find(a, STR(":")) + 1; i < a.len; i++) {
+        port = port * 10 + (uint32_t)(a.ptr[i] - '0');
+    }
+    return (uint16_t)port;
+}
+
 static struct alertstate_issue issue(const char *key, const char *title, const char *severity, int64_t since) {
     return (struct alertstate_issue){
         .key = text_of(key),
@@ -625,15 +635,13 @@ TEST(publisher_sends_latest_state_before_history_after_restart) {
     struct outage o = {.unavailable = true};
     platform_mutex_init(&o.lock);
     struct server *srv = server_start(maybe_unavailable, &o);
-    char url[96];
-    int url_len = snprintf(url, sizeof url, "http://%s/", srv->addr);
     int64_t now = now_ms();
     struct netclient_options options = {.no_retry = true};
     struct netclient_client *client = netclient_client_new(&options);
     struct alertstate_publisher p = {
         .file = buf_str(&file),
         .source = STR("test"),
-        .url = (str){url, (size_t)url_len},
+        .stand_in = addr_port(srv->addr),
         .token_file = buf_str(&token),
         .client = client,
         .now = clock_of,
@@ -691,7 +699,7 @@ TEST(publisher_needs_its_credential_and_a_sound_file) {
     struct alertstate_publisher p = {
         .file = buf_str(&file),
         .source = STR("test"),
-        .url = STR("http://127.0.0.1:9"),
+        .stand_in = 9,
         .token_file = buf_str(&token),
     };
     EXPECT_EQ(alertstate_publish(&p, nullptr, nullptr, 0, &err), status_failed);

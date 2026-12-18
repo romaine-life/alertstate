@@ -4,6 +4,7 @@
 // current.
 #include <string.h>
 
+#include "alertstate_doors.h"
 #include "internal.h"
 #include "platform/core.h"
 #include "platform/file.h"
@@ -142,7 +143,7 @@ STATUS static enum status drain(struct netclient_response *r, uint64_t limit, st
 struct sender {
     struct netclient_client *client;
     struct netclient_cancel *cancel;
-    struct buf url;
+    uint16_t stand_in;
     struct buf auth;
 };
 
@@ -179,7 +180,7 @@ STATUS static enum status post(const struct sender *to, const struct alertstate_
     };
     struct netclient_request req = {
         .method = STR("POST"),
-        .url = buf_str(&to->url),
+        .url = STR("/"),
         .headers = headers,
         .header_count = 2,
         .has_body = true,
@@ -191,7 +192,8 @@ STATUS static enum status post(const struct sender *to, const struct alertstate_
     };
     struct netclient_response *resp = nullptr;
     struct netclient_error failed;
-    enum status sent = netclient_send(to->client, &req, &resp, &failed);
+    enum status sent = alertstate_door_ntfy(to->stand_in > 0 ? &(struct decl_door_test){.port = to->stand_in} : nullptr,
+                                            to->client, &req, &resp, &failed);
     buf_drop(&body);
     if (sent != status_ok) {
         error_set(err, "%.*s", ALERTSTATE_S(netclient_error_text(&failed)));
@@ -235,20 +237,13 @@ STATUS static enum status sender_of(const struct alertstate_publisher *p, struct
     buf_put(&to->auth, token);
     memset(file.ptr, 0, file.len);
     buf_drop(&file);
-    str base = p->url;
-    while (base.len > 0 && base.ptr[base.len - 1] == '/') {
-        base.len--;
-    }
-    buf_init(&to->url, alloc_heap());
-    buf_put(&to->url, base);
-    buf_put_byte(&to->url, '/');
+    to->stand_in = p->stand_in;
     return status_ok;
 }
 
 static void sender_drop(struct sender *to) {
     memset(to->auth.ptr, 0, to->auth.len);
     buf_drop(&to->auth);
-    buf_drop(&to->url);
 }
 
 // Keeps the state, then sends the snapshot and the closed occurrences.
