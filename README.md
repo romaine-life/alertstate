@@ -40,7 +40,7 @@ struct alertstate_publisher p = {
     .file = state_file,
     .source = STR("at-update"),
     .url = STR("https://ntfy.home.romaine.life"),
-    .token_file = token_file,
+    .token = token, // the ntfy token itself, e.g. read by an ix/secrets handle
 };
 struct alertstate_issue issues[1] = {0}; // its strings are struct bufs, filled with buf_put
 // ...

@@ -626,12 +626,10 @@ static size_t seen_count(struct server *srv) {
 }
 
 TEST(publisher_sends_latest_state_before_history_after_restart) {
-    struct buf dir, token, file;
+    struct buf dir, file;
     temp_dir(&dir);
-    token = path_in(&dir, "token");
     file = path_in(&dir, "published.json");
     struct error err;
-    CHECK_EQ(platform_file_write(buf_str(&token), STR("private"), &err), status_ok);
     struct outage o = {.unavailable = true};
     platform_mutex_init(&o.lock);
     struct server *srv = server_start(maybe_unavailable, &o);
@@ -642,7 +640,7 @@ TEST(publisher_sends_latest_state_before_history_after_restart) {
         .file = buf_str(&file),
         .source = STR("test"),
         .stand_in = addr_port(srv->addr),
-        .token_file = buf_str(&token),
+        .token = STR("private"),
         .client = client,
         .now = clock_of,
         .now_ctx = &now,
@@ -684,23 +682,20 @@ TEST(publisher_sends_latest_state_before_history_after_restart) {
     netclient_client_free(client);
     server_stop(srv);
     platform_mutex_finish(&o.lock);
-    buf_drop(&token);
     buf_drop(&file);
     temp_dir_remove(&dir);
 }
 
 TEST(publisher_needs_its_credential_and_a_sound_file) {
-    struct buf dir, token, file;
+    struct buf dir, file;
     temp_dir(&dir);
-    token = path_in(&dir, "token");
     file = path_in(&dir, "published.json");
     struct error err;
-    CHECK_EQ(platform_file_write(buf_str(&token), STR(" \n"), &err), status_ok);
     struct alertstate_publisher p = {
         .file = buf_str(&file),
         .source = STR("test"),
         .stand_in = 9,
-        .token_file = buf_str(&token),
+        .token = STR(" \n"),
     };
     EXPECT_EQ(alertstate_publish(&p, nullptr, nullptr, 0, &err), status_failed);
     EXPECT_STR_EQ(str_from(err.text), STR("alert-state credential is missing"));
@@ -718,7 +713,6 @@ TEST(publisher_needs_its_credential_and_a_sound_file) {
     struct buf lock = path_in(&dir, "published.json.lock");
     CHECK_EQ(platform_file_remove(buf_str(&lock), &err), status_ok);
     buf_drop(&lock);
-    buf_drop(&token);
     buf_drop(&file);
     temp_dir_remove(&dir);
 }

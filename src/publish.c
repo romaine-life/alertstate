@@ -215,18 +215,11 @@ STATUS static enum status post(const struct sender *to, const struct alertstate_
     return status_ok;
 }
 
-// The sign-in and the address the messages go to, after the token file is read.
+// The sign-in and the address the messages go to, from the token the caller gave.
 STATUS static enum status sender_of(const struct alertstate_publisher *p, struct netclient_cancel *cancel,
                                     struct sender *to, struct error *err) {
-    struct buf file;
-    buf_init(&file, alloc_heap());
-    if (platform_file_read(p->token_file, &file, err) != status_ok) {
-        buf_drop(&file);
-        return status_failed;
-    }
-    str token = alertstate_trim_space(buf_str(&file));
+    str token = alertstate_trim_space(p->token);
     if (token.len == 0) {
-        buf_drop(&file);
         error_set(err, "alert-state credential is missing");
         return status_failed;
     }
@@ -235,8 +228,6 @@ STATUS static enum status sender_of(const struct alertstate_publisher *p, struct
     buf_put(&to->auth, STR("Bearer "));
     // A token byte that isn't UTF-8 goes as the byte, as Go sends it.
     buf_put(&to->auth, token);
-    memset(file.ptr, 0, file.len);
-    buf_drop(&file);
     to->stand_in = p->stand_in;
     return status_ok;
 }

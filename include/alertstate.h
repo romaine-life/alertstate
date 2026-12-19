@@ -180,14 +180,15 @@ STATUS enum status alertstate_read_catalog(str path, struct alertstate_catalog *
 
 // ---- The publisher
 
-// A source publishing its conditions: its state kept in file, sent to ntfy through its door (doors.h) with the token
-// in token_file, or to a test's stand-in on loopback at stand_in. client nullptr is netclient's shared client, and
-// now nullptr the system's clock (Unix milliseconds), as the Go's nil fields are.
+// A source publishing its conditions: its state kept in file, sent to ntfy through its door (doors.h) signed in with
+// token, or to a test's stand-in on loopback at stand_in. token is the ntfy token itself, which the caller reads
+// where it keeps it (ix/secrets' home/ntfy/token, for most); white space around it is let go. client nullptr is
+// netclient's shared client, and now nullptr the system's clock (Unix milliseconds), as the Go's nil fields are.
 struct alertstate_publisher {
     str file;
     str source;
     uint16_t stand_in;
-    str token_file;
+    str token;
     struct netclient_client *client;
     int64_t (*now)(void *now_ctx);
     void *now_ctx;
