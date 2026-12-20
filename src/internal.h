@@ -59,7 +59,4 @@ void alertstate_issue_clean(struct alertstate_issue *i);
 // v, of the type given, as Go's json.Marshal writes it, appended to out.
 void alertstate_marshal(const struct decl_type *type, const void *v, struct buf *out);
 
-// Go's strings.TrimSpace.
-str alertstate_trim_space(str s);
-
 #endif

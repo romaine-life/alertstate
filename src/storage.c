@@ -1,5 +1,5 @@
-// The state files (Go's storage.go): the listener's state read and replaced, and the catalog read.
-// platform opens every file shared for deleting and renames with POSIX semantics (ORD-230), so the
+// The state files (Go's storage.go): the listener's state, which ix's feed reads once, and the publisher's, read and
+// replaced. platform opens every file shared for deleting and renames with POSIX semantics (ORD-230), so the
 // listener can replace current.json while a viewer has it open; a plain read and rename can't, and
 // the listener's rename failed with "Access is denied" and stopped it (AHT-219). A file's failure
 // is worded as platform words it.
@@ -181,20 +181,5 @@ enum status alertstate_atomic(str path, str b, struct error *err) {
         // A temporary file left behind is only litter, as the Go's ignored os.Remove leaves it.
     }
     buf_drop(&name);
-    return s;
-}
-
-enum status alertstate_read_catalog(str path, struct alertstate_catalog *c, struct error *err) {
-    *c = (struct alertstate_catalog){};
-    struct buf text;
-    buf_init(&text, alloc_heap());
-    struct error why;
-    if (platform_file_read(path, &text, &why) != status_ok) {
-        buf_drop(&text);
-        error_set(err, "alert source configuration: %s", why.text);
-        return status_failed;
-    }
-    enum status s = alertstate_parse_catalog(buf_str(&text), c, err);
-    buf_drop(&text);
     return s;
 }

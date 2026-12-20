@@ -1,19 +1,12 @@
 // The producer's side (Go's publish.go): alertstate_publish keeps a source's current conditions in
-// its file, then sends the latest complete snapshot, then the occurrences that closed. A recovered
-// condition that could not be sent while active goes only into history; it is never replayed as
-// current.
+// its file, then puts the complete current state, with the occurrences that closed, where its caller
+// says (ix's feed: the house's records). A recovered condition that could not be put while active
+// goes only into history; it is never put as current.
 #include <string.h>
 
-#include "alertstate_doors.h"
 #include "internal.h"
 #include "platform/core.h"
 #include "platform/file.h"
-
-// The most closed occurrences one publish sends.
-#define SEND_LIMIT 10
-
-// The most of an answer's body read, then dropped.
-static constexpr uint64_t answer_limit = (uint64_t)1024 * 1024;
 
 static void own_text(struct buf *b, str text) {
     buf_init(b, alloc_heap());
@@ -121,107 +114,9 @@ static void trim_pending(alertstate_incident_list *pending, int64_t cutoff) {
     }
 }
 
-// Where and how the messages go.
-struct sender {
-    struct netclient_client *client;
-    struct netclient_cancel *cancel;
-    uint16_t stand_in;
-    struct buf auth;
-};
-
-// Sends one message: the body ntfy's publish takes is Go's map[string]any, so its keys sorted.
-STATUS static enum status post(const struct sender *to, const struct alertstate_message *m, struct error *err) {
-    struct buf message, serde, body;
-    buf_init(&message, alloc_heap());
-    alertstate_message_json(m, &message);
-    if (message.len > ALERTSTATE_MAX_MESSAGE) {
-        buf_drop(&message);
-        error_set(err, "current alert snapshot is too large");
-        return status_failed;
-    }
-    buf_init(&serde, alloc_heap());
-    buf_init(&body, alloc_heap());
-    struct decl_json_writer w;
-    decl_json_writer_init(&w, &serde, decl_json_compact);
-    decl_json_object_begin(&w);
-    decl_json_key(&w, STR("message"));
-    decl_json_string(&w, buf_str(&message));
-    decl_json_key(&w, STR("priority"));
-    decl_json_i64(&w, 1);
-    decl_json_key(&w, STR("title"));
-    decl_json_string(&w, STR("Current alert state"));
-    decl_json_key(&w, STR("topic"));
-    decl_json_string(&w, STR("alert-state"));
-    decl_json_object_end(&w);
-    gotext_json_escape(buf_str(&serde), &body);
-    buf_drop(&message);
-    buf_drop(&serde);
-    struct netclient_header headers[] = {
-        {STR("Authorization"), buf_str(&to->auth)},
-        {STR("Content-Type"), STR("application/json")},
-    };
-    struct netclient_request req = {
-        .method = STR("POST"),
-        .url = STR("/"),
-        .headers = headers,
-        .header_count = 2,
-        .has_body = true,
-        .body = buf_str(&body),
-        // A repeat after a lost answer is dropped by its revision (a snapshot) or its incident ID (a
-        // resolved one), so it is safe to resend.
-        .replay = netclient_replay_idempotent,
-        .cancel = to->cancel,
-    };
-    struct netclient_response *resp = nullptr;
-    struct netclient_error failed;
-    enum status sent = alertstate_door_ntfy(to->stand_in > 0 ? &(struct decl_door_test){.port = to->stand_in} : nullptr,
-                                            to->client, &req, &resp, &failed);
-    buf_drop(&body);
-    if (sent != status_ok) {
-        error_set(err, "%.*s", ALERTSTATE_S(netclient_error_text(&failed)));
-        return status_failed;
-    }
-    struct netclient_error read_failed;
-    enum status read = netclient_response_discard(resp, answer_limit, &read_failed);
-    uint16_t status = netclient_response_status(resp);
-    if (status / 100 != 2) {
-        error_set(err, "alert-state delivery answered %.*s", ALERTSTATE_S(netclient_response_status_line(resp)));
-        netclient_response_free(resp);
-        return status_failed;
-    }
-    netclient_response_free(resp);
-    if (read != status_ok) {
-        error_set(err, "%.*s", ALERTSTATE_S(netclient_error_text(&read_failed)));
-        return status_failed;
-    }
-    return status_ok;
-}
-
-// The sign-in and the address the messages go to, from the token the caller gave.
-STATUS static enum status sender_of(const struct alertstate_publisher *p, struct netclient_cancel *cancel,
-                                    struct sender *to, struct error *err) {
-    str token = alertstate_trim_space(p->token);
-    if (token.len == 0) {
-        error_set(err, "alert-state credential is missing");
-        return status_failed;
-    }
-    *to = (struct sender){.client = p->client != nullptr ? p->client : netclient_shared(), .cancel = cancel};
-    buf_init(&to->auth, alloc_heap());
-    buf_put(&to->auth, STR("Bearer "));
-    // A token byte that isn't UTF-8 goes as the byte, as Go sends it.
-    buf_put(&to->auth, token);
-    to->stand_in = p->stand_in;
-    return status_ok;
-}
-
-static void sender_drop(struct sender *to) {
-    memset(to->auth.ptr, 0, to->auth.len);
-    buf_drop(&to->auth);
-}
-
-// Keeps the state, then sends the snapshot and the closed occurrences.
-STATUS static enum status publish_locked(const struct alertstate_publisher *p, struct netclient_cancel *cancel,
-                                         const struct alertstate_issue *issues, size_t count, struct error *err) {
+// Keeps the state, then puts the snapshot and the closed occurrences.
+STATUS static enum status publish_locked(const struct alertstate_publisher *p, const struct alertstate_issue *issues,
+                                         size_t count, struct error *err) {
     struct alertstate_published old;
     if (read_published(p->file, &old, err) != status_ok) {
         return status_failed;
@@ -256,11 +151,11 @@ STATUS static enum status publish_locked(const struct alertstate_publisher *p, s
     if (state.pending.some) {
         trim_pending(&state.pending.value, ms - (int64_t)ALERTSTATE_KEEP_DAYS * 24 * 60 * 60 * 1000);
     }
-    // The snapshot borrows the state's current issues, so it is never dropped.
+    // The snapshot, checked as a message before it is kept: it borrows the state's current issues, so it is never
+    // dropped.
     struct alertstate_message m = {
         .revision = state.revision,
         .observed = ms,
-        .expect_by = p->expect_by,
         .issues = {.some = true},
     };
     ALERTSTATE_LIST_BORROW(m.issues.value, state.current.value);
@@ -273,54 +168,32 @@ STATUS static enum status publish_locked(const struct alertstate_publisher *p, s
     struct alertstate_message checked;
     enum status s = alertstate_decode(buf_str(&wire), &checked, err);
     buf_drop(&wire);
+    buf_drop(&m.schema);
+    buf_drop(&m.kind);
+    buf_drop(&m.source);
     if (s == status_ok) {
         decl_drop(&alertstate_message_decl, &checked);
         s = alertstate_save(p->file, &alertstate_published_decl, &state, err);
     }
-    struct sender to = {};
-    bool signed_in = false;
+    size_t closed = state.pending.some ? state.pending.value.len : 0;
     if (s == status_ok) {
-        s = sender_of(p, cancel, &to, err);
-        signed_in = s == status_ok;
+        s = p->put(p->put_ctx, p->source, current->items, current->len, state.pending.value.items, closed, err);
     }
-    if (s == status_ok) {
-        s = post(&to, &m, err);
+    if (s == status_ok && closed > 0) {
+        drop_front(&state.pending.value, closed);
+        s = alertstate_save(p->file, &alertstate_published_decl, &state, err);
     }
-    for (size_t n = 0; s == status_ok && n < SEND_LIMIT && state.pending.some && state.pending.value.len > 0; n++) {
-        // The resolved message borrows the first pending incident.
-        struct alertstate_message h = {
-            .schema = m.schema,
-            .kind = {},
-            .source = m.source,
-            .revision = state.revision,
-            .observed = ms,
-            .incident = {.some = true, .value = state.pending.value.items[0]},
-        };
-        own_text(&h.kind, STR("resolved"));
-        s = post(&to, &h, err);
-        buf_drop(&h.kind);
-        if (s == status_ok) {
-            drop_front(&state.pending.value, 1);
-            s = alertstate_save(p->file, &alertstate_published_decl, &state, err);
-        }
-    }
-    if (signed_in) {
-        sender_drop(&to);
-    }
-    buf_drop(&m.schema);
-    buf_drop(&m.kind);
-    buf_drop(&m.source);
     decl_drop(&alertstate_published_decl, &state);
     return s;
 }
 
-enum status alertstate_publish(const struct alertstate_publisher *p, struct netclient_cancel *cancel,
-                               const struct alertstate_issue *issues, size_t count, struct error *err) {
+enum status alertstate_publish(const struct alertstate_publisher *p, const struct alertstate_issue *issues,
+                               size_t count, struct error *err) {
     struct platform_file lock;
     if (lock_file(p->file, &lock, err) != status_ok) {
         return status_failed;
     }
-    enum status s = publish_locked(p, cancel, issues, count, err);
+    enum status s = publish_locked(p, issues, count, err);
     unlock_file(&lock);
     return s;
 }
