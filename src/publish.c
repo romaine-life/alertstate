@@ -121,24 +121,6 @@ static void trim_pending(alertstate_incident_list *pending, int64_t cutoff) {
     }
 }
 
-// Up to limit bytes of an answer's body, read and dropped; a failure to read is said in why.
-STATUS static enum status drain(struct netclient_response *r, uint64_t limit, struct netclient_error *why) {
-    char chunk[16384];
-    uint64_t left = limit;
-    while (left > 0) {
-        size_t got = 0;
-        size_t want = left < sizeof chunk ? (size_t)left : sizeof chunk;
-        if (netclient_response_read(r, chunk, want, &got, why) != status_ok) {
-            return status_failed;
-        }
-        if (got == 0) {
-            break;
-        }
-        left -= got;
-    }
-    return status_ok;
-}
-
 // Where and how the messages go.
 struct sender {
     struct netclient_client *client;
@@ -200,7 +182,7 @@ STATUS static enum status post(const struct sender *to, const struct alertstate_
         return status_failed;
     }
     struct netclient_error read_failed;
-    enum status read = drain(resp, answer_limit, &read_failed);
+    enum status read = netclient_response_discard(resp, answer_limit, &read_failed);
     uint16_t status = netclient_response_status(resp);
     if (status / 100 != 2) {
         error_set(err, "alert-state delivery answered %.*s", ALERTSTATE_S(netclient_response_status_line(resp)));

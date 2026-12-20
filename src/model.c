@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "base/utf8.h"
 #include "internal.h"
 
 DECL_DESCRIBE(alertstate_issue, ALERTSTATE_ISSUE, .defaulted = true, .null_empty = true);
@@ -124,35 +125,12 @@ static bool is_control(uint32_t r) {
     return r < 0x20 || (r >= 0x7F && r <= 0x9F);
 }
 
-// Unicode's White_Space, as Go's unicode.IsSpace.
-static bool is_space(uint32_t r) {
-    switch (r) {
-    case '\t':
-    case '\n':
-    case '\v':
-    case '\f':
-    case '\r':
-    case ' ':
-    case 0x85:
-    case 0xA0:
-    case 0x1680:
-    case 0x2028:
-    case 0x2029:
-    case 0x202F:
-    case 0x205F:
-    case 0x3000:
-        return true;
-    default:
-        return r >= 0x2000 && r <= 0x200A;
-    }
-}
-
 void alertstate_text(str s, struct buf *out) {
     bool gap = false, any = false;
     size_t at = 0;
     while (at < s.len) {
         uint32_t r = gotext_next_rune(s, &at);
-        if (is_control(r) || is_space(r)) {
+        if (is_control(r) || utf8_is_space(r)) {
             gap = any;
             continue;
         }
@@ -170,7 +148,7 @@ str alertstate_trim_space(str s) {
     bool any = false;
     while (at < s.len) {
         size_t start = at;
-        if (!is_space(gotext_next_rune(s, &at))) {
+        if (!utf8_is_space(gotext_next_rune(s, &at))) {
             from = any ? from : start;
             end = at;
             any = true;
