@@ -65,6 +65,22 @@ STATUS static enum status read_published(str file, struct alertstate_published *
     return status_ok;
 }
 
+// The state before this publish: get's, where the put puts, or the file's.
+STATUS static enum status read_before(const struct alertstate_publisher *p, struct alertstate_published *old,
+                                      struct error *err) {
+    if (p->get == nullptr) {
+        return read_published(p->file, old, err);
+    }
+    *old = (struct alertstate_published){.current = {.some = true}};
+    if (p->get(p->get_ctx, p->source, old, err) != status_ok) {
+        decl_drop(&alertstate_published_decl, old);
+        *old = (struct alertstate_published){};
+        return status_failed;
+    }
+    old->current.some = true;
+    return status_ok;
+}
+
 static int64_t system_now(void) {
     return platform_unix_ns() / 1'000'000;
 }
@@ -118,7 +134,7 @@ static void trim_pending(alertstate_incident_list *pending, int64_t cutoff) {
 STATUS static enum status publish_locked(const struct alertstate_publisher *p, const struct alertstate_issue *issues,
                                          size_t count, struct error *err) {
     struct alertstate_published old;
-    if (read_published(p->file, &old, err) != status_ok) {
+    if (read_before(p, &old, err) != status_ok) {
         return status_failed;
     }
     int64_t ms = p->now != nullptr ? p->now(p->now_ctx) : system_now();
@@ -173,13 +189,13 @@ STATUS static enum status publish_locked(const struct alertstate_publisher *p, c
     buf_drop(&m.source);
     if (s == status_ok) {
         decl_drop(&alertstate_message_decl, &checked);
-        s = alertstate_save(p->file, &alertstate_published_decl, &state, err);
+        s = p->get != nullptr ? status_ok : alertstate_save(p->file, &alertstate_published_decl, &state, err);
     }
     size_t closed = state.pending.some ? state.pending.value.len : 0;
     if (s == status_ok) {
         s = p->put(p->put_ctx, p->source, current->items, current->len, state.pending.value.items, closed, err);
     }
-    if (s == status_ok && closed > 0) {
+    if (s == status_ok && closed > 0 && p->get == nullptr) {
         drop_front(&state.pending.value, closed);
         s = alertstate_save(p->file, &alertstate_published_decl, &state, err);
     }
@@ -189,6 +205,9 @@ STATUS static enum status publish_locked(const struct alertstate_publisher *p, c
 
 enum status alertstate_publish(const struct alertstate_publisher *p, const struct alertstate_issue *issues,
                                size_t count, struct error *err) {
+    if (p->get != nullptr) {
+        return publish_locked(p, issues, count, err); // no file: where it is put is its one state
+    }
     struct platform_file lock;
     if (lock_file(p->file, &lock, err) != status_ok) {
         return status_failed;

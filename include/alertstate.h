@@ -140,8 +140,16 @@ typedef enum status alertstate_put_fn(void *ctx, str source, const struct alerts
                                       const struct alertstate_incident *closed, size_t closed_count,
                                       struct error *err);
 
-// A source publishing its conditions: its state kept in file, put by put(put_ctx, ...). now nullptr is the system's
-// clock (Unix milliseconds), else called with now_ctx.
+// Where a publisher whose state isn't in a file takes it back: the source's conditions as its put last left them
+// current, each with its start, pushed onto out->current (DECL_PUSH, the heap's), which comes empty and is the
+// publisher's to drop. ix's feed: the house's records (feeds_conditions_get), so a source that moves from PC to PC with
+// a lease keeps each condition's start. status_ok with none for a source that has none; anything else, with why in
+// err, publishes nothing.
+typedef enum status alertstate_get_fn(void *ctx, str source, struct alertstate_published *out, struct error *err);
+
+// A source publishing its conditions, put by put(put_ctx, ...): its state kept in file, or, with get, taken back from
+// where put puts it (get(get_ctx, ...)) and file "". now nullptr is the system's clock (Unix milliseconds), else called
+// with now_ctx.
 struct alertstate_publisher {
     str file;
     str source;
@@ -149,12 +157,15 @@ struct alertstate_publisher {
     void *put_ctx;
     int64_t (*now)(void *now_ctx);
     void *now_ctx;
+    alertstate_get_fn *get;
+    void *get_ctx;
 };
 
 // Go's Publish, put where the publisher says: keeps issues as the source's current state in its file before putting
 // anything (a condition of a key it had keeps its start), then puts the complete current state with every closed
 // occurrence held, which leave the file once put took them. A put that fails leaves them held, and the next publish
-// puts them.
+// puts them. With get, the state before is get's and nothing is kept in a file: a condition that ended is closed by the
+// put that leaves it out, and one a put refused is closed by the next, which finds it still current where it was put.
 STATUS enum status alertstate_publish(const struct alertstate_publisher *p, const struct alertstate_issue *issues,
                                       size_t count, struct error *err);
 

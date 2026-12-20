@@ -432,6 +432,58 @@ TEST(publisher_puts_latest_state_and_history_after_restart) {
     temp_dir_remove(&dir);
 }
 
+// The test's put as get reads it back: the conditions it last took as current.
+STATUS static enum status get_of_test(void *ctx, str source, struct alertstate_published *out, struct error *err) {
+    struct putting *t = ctx;
+    EXPECT_STR_EQ(source, STR("test"));
+    (void)err;
+    for (size_t i = 0; i < t->current.len; i++) {
+        alertstate_issue_copy(&t->current.items[i], DECL_PUSH(out->current.value, alloc_heap()));
+    }
+    return status_ok;
+}
+
+TEST(a_publisher_with_get_takes_its_state_back_from_where_it_puts) {
+    struct putting t = {};
+    int64_t now = now_ms();
+    struct alertstate_publisher p = {
+        .source = STR("test"),
+        .put = put_of_test,
+        .put_ctx = &t,
+        .now = clock_of,
+        .now_ctx = &now,
+        .get = get_of_test,
+        .get_ctx = &t,
+    };
+    struct error err;
+    struct alertstate_issue i = issue("x", "Down", "warning", 0);
+    CHECK_EQ(alertstate_publish(&p, &i, 1, &err), status_ok);
+    CHECK_EQ(t.current.len, 1);
+    int64_t since = t.current.items[0].since;
+    EXPECT_EQ(since, now);
+    // Another publisher of the source (the lease moved to another PC) keeps the start: it is where it was put.
+    now += minute_ms;
+    struct alertstate_publisher moved = p;
+    CHECK_EQ(alertstate_publish(&moved, &i, 1, &err), status_ok);
+    CHECK_EQ(t.current.len, 1);
+    EXPECT_EQ(t.current.items[0].since, since);
+    EXPECT_EQ(t.closed.len, 0);
+    // A put refused holds nothing: the next finds it still current, and closes it.
+    t.down = true;
+    now += minute_ms;
+    EXPECT_EQ(alertstate_publish(&moved, nullptr, 0, &err), status_failed);
+    EXPECT_STR_EQ(str_from(err.text), STR("the house can't take a change now"));
+    t.down = false;
+    now += minute_ms;
+    CHECK_EQ(alertstate_publish(&moved, nullptr, 0, &err), status_ok);
+    EXPECT_EQ(t.current.len, 0);
+    CHECK_EQ(t.closed.len, 1);
+    EXPECT_EQ(t.closed.items[0].issue.since, since);
+    EXPECT_EQ(t.closed.items[0].resolved, now);
+    decl_drop(&alertstate_issue_decl, &i);
+    putting_drop(&t);
+}
+
 TEST(publisher_needs_a_sound_file_and_source) {
     struct buf dir, file;
     temp_dir(&dir);

@@ -8,7 +8,10 @@ Current alert conditions, kept apart from notification history, in the `at.alert
 ix (the C) it is how a part keeps its own conditions: `alertstate_publish` keeps a source's current
 state in its file before anything is put, then hands the latest complete state, with the occurrences
 that closed, to the put its caller gives (ix's feed puts them on the house's records,
-`feeds_conditions_put`), and every PC's Active alerts shows them. Nothing in the C reaches ntfy
+`feeds_conditions_put`), and every PC's Active alerts shows them. A publisher given a `get` keeps no
+file: its state before is taken back from where it puts (`feeds_conditions_get`, the house's
+records), so a source that moves between PCs, as ix/automations does with its lease, keeps each
+condition's start; one whose closing put was refused is closed by the next publish. Nothing in the C reaches ntfy
 (SES-1020): the listener, the catalog of other systems' monitors and the ntfy publish are gone from
 it. The state files are read and replaced so a viewer holding one open never stops a writer
 ([AHT-219](https://openproject.home.romaine.life/wp/AHT-219)).
@@ -57,7 +60,7 @@ if (alertstate_publish(&p, issues, 1, &err) != status_ok) {
 | `decode`, `new_state`, `text`, `rank`, `id` | `alertstate_decode`, `alertstate_new_state`, `alertstate_text`, `alertstate_rank`, `alertstate_id` (and `alertstate_incident_id`) |
 | `trim` | `alertstate_trim` |
 | `read`, `save`, `atomic` | `alertstate_read`, `alertstate_save` (given the record's `decl_type`), `alertstate_atomic` |
-| `Publisher { now: None, .. }.publish(&cancel, &issues)` | `struct alertstate_publisher` (`put` and `put_ctx` where the state goes; `now` nullptr the system clock, else called with `now_ctx`), `alertstate_publish(&p, issues, count, &err)` |
+| `Publisher { now: None, .. }.publish(&cancel, &issues)` | `struct alertstate_publisher` (`put` and `put_ctx` where the state goes; `now` nullptr the system clock, else called with `now_ctx`; `get` and `get_ctx` where the state is taken back from, in place of `file`), `alertstate_publish(&p, issues, count, &err)` |
 | gotime's times | `int64_t` Unix milliseconds |
 
 Messages and state are written as Go's `json.Marshal` writes them: fields in order, the empty
