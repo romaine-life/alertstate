@@ -1,8 +1,7 @@
 # alertstate
 
-> A library of [ordos](https://forgejo.romaine.life/ix/ix): ordos is its first consumer,
-> and what ordos needs decides a change here. Repositories outside ordos use it too, from
-> `forgejo.romaine.life/ix/alertstate`; what they need comes second.
+> A library of [ordos](https://forgejo.romaine.life/ix/ix): ordos is its consumer, and what ordos
+> needs decides a change here.
 
 Current alert conditions, kept apart from notification history, in the `at.alerts/v1` format. In
 ix (the C) it is how a part keeps its own conditions: `alertstate_publish` keeps a source's current
@@ -20,19 +19,13 @@ It was at-home-tools' `alertstate` package until shared packages got repositorie
 ([AGT-85](https://openproject.home.romaine.life/wp/AGT-85),
 [AHT-258](https://openproject.home.romaine.life/wp/AHT-258)).
 
+The Go package `alertstate` went (SES-1020), whole: its publisher POSTed a source's state to a URL with a token, an
+outside publisher in an ix part, and nothing else imported the rest (the model, the catalog, the listener's names, the
+state files). Its last state is the commit before the one that removed it; its tags stay where they are.
+
 ## Using it
 
-**Go** (the package `alertstate`, for its Go users until they convert):
-
-```text
-require forgejo.romaine.life/ix/alertstate v0.1.0
-```
-
-```go
-import "forgejo.romaine.life/ix/alertstate"
-```
-
-**C** (`include/alertstate.h`, a component of the ix world, [ORD-167](https://openproject.home.romaine.life/wp/ORD-167),
+`include/alertstate.h`, a component of the ix world ([ORD-167](https://openproject.home.romaine.life/wp/ORD-167),
 [ORD-229](https://openproject.home.romaine.life/wp/ORD-229)). It replaced the Rust crate, which is in
 this repository's history up to the port. A world component builds it in through ix/builder,
 beside ix/base, ix/decl, ix/gotext, ix/logline and ix/platform:
@@ -66,12 +59,11 @@ if (alertstate_publish(&p, issues, 1, &err) != status_ok) {
 Messages and state are written as Go's `json.Marshal` writes them: fields in order, the empty
 optional ones left out, `nil` lists and maps as `null`, and `<`, `>`, `&`, U+2028 and U+2029
 escaped. An occurrence's ID is half the SHA-256 of its source, key and start (ix/base's), so it is
-the Go's. The publisher takes the lock on `<file>.lock` the Go takes, so two publishers of one
-source wait for each other.
+the Go's. The publisher takes the lock on `<file>.lock`, so two publishers of one source wait for
+each other.
 
 ## Testing
 
-`go test ./...` for the Go package (the storage tests are Windows-only), and for the C,
 `genesis part <ix/ix commit> ix/alertstate=<this checkout>`.
 
 `test/alertstate_test.c` carries the Rust's tests, and adds the checks the Rust left to its
@@ -97,5 +89,4 @@ Where the C differs from the Go:
 
 ## Shipping
 
-The C is built into ix.exe by the world (kb c-world-birth-playbook), not taken by tag. The Go
-package's Go users take its existing tags until they convert.
+The C is built into ix.exe by the world (kb c-world-birth-playbook), not taken by tag.

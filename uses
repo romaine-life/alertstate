@@ -4,7 +4,7 @@
 ix/base
 # Messages, the state and the publisher's file read and written as JSON.
 ix/decl
-# Go's runes, strconv.Quote and its encoder's escapes, as Go's alertstate writes them.
+# Go's runes, strconv.Quote and its encoder's escapes, as Go's alertstate wrote them.
 ix/gotext
 # The state files, the publisher's lock, a temporary file's name and the clock.
 ix/platform

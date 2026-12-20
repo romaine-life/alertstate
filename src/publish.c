@@ -13,8 +13,8 @@ static void own_text(struct buf *b, str text) {
     buf_put(b, text);
 }
 
-// The publisher's lock: its folder made, then <file>.lock made and locked exclusively, the Go's
-// lock, so a Go and a C publisher of one source wait for each other.
+// The publisher's lock: its folder made, then <file>.lock made and locked exclusively, so two
+// publishers of one source wait for each other.
 STATUS static enum status lock_file(str file, struct platform_file *lock, struct error *err) {
     struct buf path;
     buf_init(&path, alloc_heap());

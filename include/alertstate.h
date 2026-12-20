@@ -1,13 +1,13 @@
 // Current alert conditions, kept apart from notification history, in the at.alerts/v1 format, as
-// the Go package (alertstate) keeps them. The model: the messages and their checks
+// the Go package (alertstate) kept them. The model: the messages and their checks
 // (alertstate_decode), the occurrences' IDs, and the history's trimming. The producer's side:
 // alertstate_publish keeps a source's current state in its file before putting it where its caller
 // says (ix's feed: the house's records), then the occurrences that closed. The state files
 // (alertstate_read, alertstate_save, alertstate_atomic), replaced so a reader holding one open never
-// stops the writer. The Go package beside it stays until its last Go user has converted (ORD-122).
+// stops the writer. The Go package that published to a URL went (SES-1020); it is in this repository's history.
 //
 // Times are Unix milliseconds. A call that can fail returns a status and fills a struct error,
-// worded as the Go package's error is. What a call fills is the caller's: a record is given back
+// worded as the Go package's error was. What a call fills is the caller's: a record is given back
 // with decl_drop(&alertstate_<record>_decl, &v), a struct buf with buf_drop.
 #ifndef ALERTSTATE_H
 #define ALERTSTATE_H
