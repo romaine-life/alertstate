@@ -3,8 +3,6 @@
 // listener can replace current.json while a viewer has it open; a plain read and rename can't, and
 // the listener's rename failed with "Access is denied" and stopped it (AHT-219). A file's failure
 // is worded as platform words it.
-#include <stdio.h>
-
 #include "internal.h"
 #include "platform/core.h"
 #include "platform/file.h"
@@ -145,41 +143,5 @@ enum status alertstate_atomic(str path, str b, struct error *err) {
     if (platform_dir_create_all(dir, err) != status_ok) {
         return status_failed;
     }
-    struct buf name;
-    buf_init(&name, alloc_heap());
-    struct platform_file f = {-1};
-    // Go's os.CreateTemp(dir, ".alert-state-*"): a random name, tried again while it is taken.
-    for (int tries = 0;; tries++) {
-        uint32_t n;
-        if (platform_random(&n, sizeof n, err) != status_ok) {
-            buf_drop(&name);
-            return status_failed;
-        }
-        char leaf[32];
-        int len = snprintf(leaf, sizeof leaf, ".alert-state-%u", (unsigned)n);
-        buf_clear(&name);
-        platform_path_join(&name, dir, (str){leaf, (size_t)len});
-        if (platform_file_open(buf_str(&name), platform_open_new, &f, err) == status_ok) {
-            break;
-        }
-        if (tries == 10'000 || !platform_file_exists(buf_str(&name))) {
-            buf_drop(&name);
-            return status_failed;
-        }
-    }
-    enum status s = platform_file_write_all(f, b, err);
-    if (s == status_ok) {
-        s = platform_file_sync(f, err);
-    }
-    // Closed before the rename, as the Go closes it.
-    platform_file_close(&f);
-    if (s == status_ok) {
-        s = platform_file_rename(buf_str(&name), path, err);
-    }
-    struct error ignored;
-    if (s != status_ok && platform_file_remove(buf_str(&name), &ignored) != status_ok) {
-        // A temporary file left behind is only litter, as the Go's ignored os.Remove leaves it.
-    }
-    buf_drop(&name);
-    return s;
+    return platform_file_replace(path, b, err);
 }
