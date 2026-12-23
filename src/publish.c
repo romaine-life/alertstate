@@ -65,9 +65,55 @@ STATUS static enum status read_published(str file, struct alertstate_published *
     return status_ok;
 }
 
-// The state before this publish: get's, where the put puts, or the file's.
-STATUS static enum status read_before(const struct alertstate_publisher *p, struct alertstate_published *old,
+// Whether p has a file beside get: its pending is some, if only of none, while what it holds is still to be put.
+static bool has_both(const struct alertstate_publisher *p) {
+    return p->get != nullptr && p->file.len > 0;
+}
+
+// What the file holds that never came to where get reads: the occurrences that closed, and what was current.
+static void take_held(const struct alertstate_publisher *p, struct alertstate_published *old) {
+    struct alertstate_published held;
+    struct error unread; // a file that can't be read holds nothing that can be put
+    if (read_published(p->file, &held, &unread) != status_ok) {
+        return;
+    }
+    old->revision = held.revision;
+    // One that closed meanwhile is over there too, before what came after it: the same key may be current again.
+    size_t there = 0;
+    for (size_t i = 0; i < old->current.value.len; i++) {
+        struct alertstate_issue *c = &old->current.value.items[i];
+        bool over = false;
+        for (size_t k = 0; held.pending.some && k < held.pending.value.len && !over; k++) {
+            const struct alertstate_issue *h = &held.pending.value.items[k].issue;
+            over = h->since == c->since && str_eq(buf_str(&h->key), buf_str(&c->key));
+        }
+        if (over) {
+            decl_drop(&alertstate_issue_decl, c);
+        } else {
+            old->current.value.items[there++] = *c;
+        }
+    }
+    old->current.value.len = there;
+    for (size_t i = 0; held.pending.some && held.current.some && i < held.current.value.len; i++) {
+        const struct alertstate_issue *c = &held.current.value.items[i];
+        bool has = false;
+        for (size_t k = 0; k < there && !has; k++) {
+            has = str_eq(buf_str(&old->current.value.items[k].key), buf_str(&c->key));
+        }
+        if (!has) {
+            alertstate_issue_copy(c, DECL_PUSH(old->current.value, alloc_heap()));
+        }
+    }
+    old->pending = held.pending;
+    held.pending = (typeof(held.pending)){};
+    decl_drop(&alertstate_published_decl, &held);
+}
+
+// The state before this publish: get's, where the put puts, or the file's; with both, get's and what the file holds for
+// it, or the file's alone while get doesn't answer. *there: get answered.
+STATUS static enum status read_before(const struct alertstate_publisher *p, struct alertstate_published *old, bool *there,
                                       struct error *err) {
+    *there = false;
     if (p->get == nullptr) {
         return read_published(p->file, old, err);
     }
@@ -75,9 +121,13 @@ STATUS static enum status read_before(const struct alertstate_publisher *p, stru
     if (p->get(p->get_ctx, p->source, old, err) != status_ok) {
         decl_drop(&alertstate_published_decl, old);
         *old = (struct alertstate_published){};
-        return status_failed;
+        return has_both(p) ? read_published(p->file, old, err) : status_failed;
     }
     old->current.some = true;
+    *there = true;
+    if (has_both(p)) {
+        take_held(p, old);
+    }
     return status_ok;
 }
 
@@ -134,7 +184,8 @@ static void trim_pending(alertstate_incident_list *pending, int64_t cutoff) {
 STATUS static enum status publish_locked(const struct alertstate_publisher *p, const struct alertstate_issue *issues,
                                          size_t count, struct error *err) {
     struct alertstate_published old;
-    if (read_before(p, &old, err) != status_ok) {
+    bool there = false;
+    if (read_before(p, &old, &there, err) != status_ok) {
         return status_failed;
     }
     int64_t ms = p->now != nullptr ? p->now(p->now_ctx) : system_now();
@@ -164,6 +215,7 @@ STATUS static enum status publish_locked(const struct alertstate_publisher *p, c
         }
     }
     decl_drop(&alertstate_published_decl, &old);
+    state.pending.some = state.pending.some || has_both(p);
     if (state.pending.some) {
         trim_pending(&state.pending.value, ms - (int64_t)ALERTSTATE_KEEP_DAYS * 24 * 60 * 60 * 1000);
     }
@@ -189,7 +241,8 @@ STATUS static enum status publish_locked(const struct alertstate_publisher *p, c
     buf_drop(&m.source);
     if (s == status_ok) {
         decl_drop(&alertstate_message_decl, &checked);
-        s = p->get != nullptr ? status_ok : alertstate_save(p->file, &alertstate_published_decl, &state, err);
+        s = p->file.len == 0 ? status_ok : alertstate_save(p->file, &alertstate_published_decl, &state, err);
+        s = there ? status_ok : s; // a full disk doesn't keep it from being told: the next reads it back from there
     }
     size_t closed = state.pending.some ? state.pending.value.len : 0;
     if (s == status_ok) {
@@ -199,13 +252,21 @@ STATUS static enum status publish_locked(const struct alertstate_publisher *p, c
         drop_front(&state.pending.value, closed);
         s = alertstate_save(p->file, &alertstate_published_decl, &state, err);
     }
+    if (s == status_ok && has_both(p)) {
+        const struct alertstate_published in = {.revision = state.revision, .current = state.current}; // borrowed
+        struct error unkept;
+        if (alertstate_save(p->file, &alertstate_published_decl, &in, &unkept) != status_ok) {
+            // A full disk: none is better than one that says it still has to be put, and get has it all.
+            (void)platform_file_remove(p->file, &unkept);
+        }
+    }
     decl_drop(&alertstate_published_decl, &state);
     return s;
 }
 
 enum status alertstate_publish(const struct alertstate_publisher *p, const struct alertstate_issue *issues,
                                size_t count, struct error *err) {
-    if (p->get != nullptr) {
+    if (p->file.len == 0) {
         return publish_locked(p, issues, count, err); // no file: where it is put is its one state
     }
     struct platform_file lock;

@@ -436,7 +436,10 @@ TEST(publisher_puts_latest_state_and_history_after_restart) {
 STATUS static enum status get_of_test(void *ctx, str source, struct alertstate_published *out, struct error *err) {
     struct putting *t = ctx;
     EXPECT_STR_EQ(source, STR("test"));
-    (void)err;
+    if (t->down) {
+        error_set(err, "the house can't be read now");
+        return status_failed;
+    }
     for (size_t i = 0; i < t->current.len; i++) {
         alertstate_issue_copy(&t->current.items[i], DECL_PUSH(out->current.value, alloc_heap()));
     }
@@ -472,7 +475,7 @@ TEST(a_publisher_with_get_takes_its_state_back_from_where_it_puts) {
     t.down = true;
     now += minute_ms;
     EXPECT_EQ(alertstate_publish(&moved, nullptr, 0, &err), status_failed);
-    EXPECT_STR_EQ(str_from(err.text), STR("the house can't take a change now"));
+    EXPECT_STR_EQ(str_from(err.text), STR("the house can't be read now"));
     t.down = false;
     now += minute_ms;
     CHECK_EQ(alertstate_publish(&moved, nullptr, 0, &err), status_ok);
@@ -482,6 +485,81 @@ TEST(a_publisher_with_get_takes_its_state_back_from_where_it_puts) {
     EXPECT_EQ(t.closed.items[0].resolved, now);
     decl_drop(&alertstate_issue_decl, &i);
     putting_drop(&t);
+}
+
+// With a file and get: held in the file while get doesn't answer, and get's state once it does, whatever the file has.
+TEST(a_publisher_with_both_holds_while_cut_off_and_needs_no_file_while_it_isnt) {
+    struct buf dir, file;
+    temp_dir(&dir);
+    file = path_in(&dir, "published.json");
+    struct error err;
+    struct putting t = {.down = true};
+    int64_t now = now_ms();
+    const int64_t began = now;
+    struct alertstate_publisher p = {
+        .file = buf_str(&file),
+        .source = STR("test"),
+        .put = put_of_test,
+        .put_ctx = &t,
+        .now = clock_of,
+        .now_ctx = &now,
+        .get = get_of_test,
+        .get_ctx = &t,
+    };
+    struct alertstate_issue i = issue("x", "Down", "warning", 0);
+    EXPECT_EQ(alertstate_publish(&p, &i, 1, &err), status_failed); // held
+    t.down = false;
+    now += minute_ms;
+    CHECK_EQ(alertstate_publish(&p, &i, 1, &err), status_ok);
+    CHECK_EQ(t.current.len, 1);
+    EXPECT_EQ(t.current.items[0].since, began); // from when it began, once
+    EXPECT_EQ(t.closed.len, 0);
+    // The file is lost: what it was of is found where it was put, and closed there.
+    CHECK_EQ(platform_file_write(buf_str(&file), STR("{\"revision\":0}"), &err), status_ok);
+    now += minute_ms;
+    CHECK_EQ(alertstate_publish(&p, nullptr, 0, &err), status_ok);
+    EXPECT_EQ(t.current.len, 0);
+    CHECK_EQ(t.closed.len, 1);
+    EXPECT_EQ(t.closed.items[0].issue.since, began);
+    // Another PC closed it where it was put: the same again is a new one, not the one that is over.
+    CHECK_EQ(alertstate_publish(&p, &i, 1, &err), status_ok);
+    struct alertstate_publisher other = p;
+    other.file = STR("");
+    CHECK_EQ(alertstate_publish(&other, nullptr, 0, &err), status_ok);
+    now += minute_ms;
+    CHECK_EQ(alertstate_publish(&p, &i, 1, &err), status_ok);
+    CHECK_EQ(t.current.len, 1);
+    EXPECT_EQ(t.current.items[0].since, now);
+    EXPECT_EQ(t.closed.len, 0);
+    // Began and over while cut off: it goes there as one that closed.
+    CHECK_EQ(alertstate_publish(&p, nullptr, 0, &err), status_ok);
+    t.down = true;
+    EXPECT_EQ(alertstate_publish(&p, &i, 1, &err), status_failed);
+    now += minute_ms;
+    EXPECT_EQ(alertstate_publish(&p, nullptr, 0, &err), status_failed);
+    t.down = false;
+    CHECK_EQ(alertstate_publish(&p, nullptr, 0, &err), status_ok);
+    CHECK_EQ(t.closed.len, 1);
+    EXPECT_EQ(t.closed.items[0].resolved, now);
+    // Current there, then over and back while cut off: the first is closed, once, and the second is current.
+    CHECK_EQ(alertstate_publish(&p, &i, 1, &err), status_ok);
+    const int64_t first = t.current.items[0].since;
+    t.down = true;
+    now += minute_ms;
+    EXPECT_EQ(alertstate_publish(&p, nullptr, 0, &err), status_failed);
+    now += minute_ms;
+    EXPECT_EQ(alertstate_publish(&p, &i, 1, &err), status_failed);
+    t.down = false;
+    CHECK_EQ(alertstate_publish(&p, &i, 1, &err), status_ok);
+    CHECK_EQ(t.current.len, 1);
+    EXPECT_EQ(t.current.items[0].since, now);
+    CHECK_EQ(t.closed.len, 1);
+    EXPECT_EQ(t.closed.items[0].issue.since, first);
+    EXPECT_EQ(t.closed.items[0].resolved, now - minute_ms);
+    decl_drop(&alertstate_issue_decl, &i);
+    putting_drop(&t);
+    buf_drop(&file);
+    temp_dir_remove(&dir);
 }
 
 TEST(publisher_needs_a_sound_file_and_source) {

@@ -147,8 +147,9 @@ typedef enum status alertstate_put_fn(void *ctx, str source, const struct alerts
 // err, publishes nothing.
 typedef enum status alertstate_get_fn(void *ctx, str source, struct alertstate_published *out, struct error *err);
 
-// A source publishing its conditions, put by put(put_ctx, ...): its state kept in file, or, with get, taken back from
-// where put puts it (get(get_ctx, ...)) and file "". now nullptr is the system's clock (Unix milliseconds), else called
+// A source publishing its conditions, put by put(put_ctx, ...): its state kept in file; or, with get and file "", taken
+// back from where put puts it (get(get_ctx, ...)); or both, for one that publishes also while that can't be reached: what
+// get answers is the state then, and the file holds what didn't come there. now nullptr is the system's clock (Unix milliseconds), else called
 // with now_ctx.
 struct alertstate_publisher {
     str file;
@@ -166,6 +167,8 @@ struct alertstate_publisher {
 // occurrence held, which leave the file once put took them. A put that fails leaves them held, and the next publish
 // puts them. With get, the state before is get's and nothing is kept in a file: a condition that ended is closed by the
 // put that leaves it out, and one a put refused is closed by the next, which finds it still current where it was put.
+// With both, a file that is lost, damaged or can't be written (a full disk) stops nothing while get answers, and one another
+// PC closed there is over: the same key given again is a new occurrence.
 STATUS enum status alertstate_publish(const struct alertstate_publisher *p, const struct alertstate_issue *issues,
                                       size_t count, struct error *err);
 
