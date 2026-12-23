@@ -66,10 +66,6 @@ each other.
 
 `genesis part <ix/ix commit> ix/alertstate=<this checkout>`.
 
-`test/alertstate_test.c` carries the Rust's tests, and adds the checks the Rust left to its
-comparisons with the Go (decoding's refusals, IDs, text, history's trimming), with a made-up put and
-temporary folders.
-
 Where the C differs from the Go:
 
 - Where several saved sources (or incidents) are invalid, the Go names whichever its map gives
